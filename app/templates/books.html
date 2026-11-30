@@ -1,3 +1,10 @@
+{% macro related_filter(kind, key, label, count) -%}
+  {% if count > 1 -%}
+    <button type="button" data-book-filter="{{ kind }}" data-value="{{ key }}">{{ label }}</button>
+  {%- else -%}
+    {{ label }}
+  {%- endif %}
+{%- endmacro %}
 <section class="books-catalog" aria-labelledby="books-heading">
   <h1 id="books-heading">Books</h1>
   {% if not books_entries %}
@@ -29,6 +36,9 @@
           </div>
         </details>
       {% endif %}
+      <div class="books-active-filter" hidden>
+        <button type="button" id="books-remove-filter"><span></span> <span aria-hidden="true">×</span></button>
+      </div>
       <p id="books-result-count" role="status"></p>
       <p id="books-no-results" hidden>No books match. Try changing or clearing the filters.</p>
     </div>
@@ -37,9 +47,10 @@
         {% set detail_id = 'book-details-' ~ loop.index %}
         {% set authors = book.authors | join(', ') %}
         <li class="book-tile" data-folder="{{ book.folder }}" data-topics='{{ book.tags | list | tojson }}'
+            data-authors='{{ book.author_keys | tojson }}'
             data-search="{{ [book.title, book.subtitle, authors, book.folder_label, book.date, book.edition, book.tags.values() | join(' ')] | join(' ') }}">
           <a class="book-link" href="{{ url_for('books.open_pdf', relative=book.path) }}"
-             target="_blank" rel="noopener" hx-boost="false" aria-labelledby="{{ detail_id }}-caption">
+             target="_blank" rel="noopener" hx-boost="false" aria-labelledby="{{ detail_id }}-caption" aria-controls="{{ detail_id }}">
             <span class="book-cover">
               {% if book.cover %}
                 <img class="book-cover-image" src="{{ url_for('books.cover', name=book.cover) }}" loading="lazy" decoding="async" width="132" height="176" alt="">
@@ -48,29 +59,29 @@
             </span>
             <span class="book-title" id="{{ detail_id }}-caption">{{ book.title }}</span>
           </a>
-          <span class="book-authors">{{ authors }}</span>
-          <span class="book-edition">{% if book.date %}<time datetime="{{ book.date }}">{{ book.date[:4] }}</time>{% endif %}{% if book.date and book.edition %} · {% endif %}{{ book.edition }}</span>
-          <button type="button" class="book-details-toggle" popovertarget="{{ detail_id }}"
-                  aria-label="Details for {{ book.title }}">Details</button>
-          <div id="{{ detail_id }}" class="book-details" popover="auto" role="dialog" aria-labelledby="{{ detail_id }}-title" tabindex="0">
-            <div class="book-details-heading">
-              <h2 id="{{ detail_id }}-title">{{ book.title }}</h2>
-              <button type="button" popovertarget="{{ detail_id }}" popovertargetaction="hide" autofocus>Close</button>
-            </div>
+          <span class="book-date">{% if book.date %}<time datetime="{{ book.date }}">{{ book.date[:4] }}</time>{% endif %}</span>
+          <div id="{{ detail_id }}" class="book-details" popover="manual" role="group" aria-labelledby="{{ detail_id }}-title">
+            <h2 id="{{ detail_id }}-title">{{ book.title }}</h2>
             {% if book.subtitle %}<p class="book-subtitle">{{ book.subtitle }}</p>{% endif %}
-            {% if authors %}<p class="book-byline">By {{ authors }}</p>{% endif %}
+            {% if authors %}
+              <p class="book-byline">By {% for author in book.authors -%}
+                {% set key = author.casefold() -%}
+                {{ related_filter('author', key, author, book_author_counts[key]) }}{% if not loop.last %}, {% endif %}
+              {%- endfor %}</p>
+            {% endif %}
             {% if book.date or book.edition %}
               <p class="book-publication">{% if book.date %}<time datetime="{{ book.date }}">{{ book.date }}</time>{% endif %}{% if book.date and book.edition %} · {% endif %}{{ book.edition }}</p>
             {% endif %}
-            <p>Folder: {{ book.folder_label }}</p>
+            <p>Folder: {{ related_filter('folder', book.folder, book.folder_label, book_folder_counts[book.folder]) }}</p>
             {% if book.tags %}
-              <p class="book-topic-list">Topics: {% for key in book.tags %}{{ book_topics[key] }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+              <p class="book-topic-list">Topics: {% for key in book.tags -%}
+                {{ related_filter('topic', key, book_topics[key], book_topic_counts[key]) }}{% if not loop.last %}, {% endif %}
+              {%- endfor %}</p>
             {% endif %}
             {% if book.summary %}<p class="book-summary">{{ book.summary }}</p>{% endif %}
           </div>
         </li>
       {% endfor %}
     </ul>
-    <div class="book-hover-preview" popover="manual" aria-hidden="true"></div>
   {% endif %}
 </section>

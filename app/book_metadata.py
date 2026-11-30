@@ -26,6 +26,11 @@ class Book(NamedTuple):
     tags: dict[str, str]
 
     @property
+    def author_keys(self) -> list[str]:
+        """Count each case-insensitive author only once per book."""
+        return list(dict.fromkeys(author.casefold() for author in self.authors))
+
+    @property
     def folder(self) -> str:
         return self.path.rpartition("/")[0] or "."
 

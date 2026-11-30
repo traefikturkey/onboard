@@ -1,6 +1,7 @@
 """Browse a configured, read-only directory of PDFs."""
 
 import os
+from collections import Counter
 from pathlib import Path
 
 from flask import Blueprint, abort, current_app, render_template, send_file
@@ -82,6 +83,8 @@ def catalog():
         by_path.values(), key=lambda book: (book.title.casefold(), book.path)
     )
     folders = {book.folder: book.folder_label for book in entries}
+    folder_counts = Counter(book.folder for book in entries)
+    author_counts = Counter(key for book in entries for key in book.author_keys)
     topics = {}
     topic_counts = {}
     # Use metadata order for spelling, ignoring stale entries for PDFs no longer here.
@@ -102,6 +105,8 @@ def catalog():
         book_folders=sorted(
             folders.items(), key=lambda item: (item[1].casefold(), item[0])
         ),
+        book_folder_counts=folder_counts,
+        book_author_counts=author_counts,
         book_topics=topics,
         book_topic_counts=topic_counts,
         books_untagged_count=untagged_count,

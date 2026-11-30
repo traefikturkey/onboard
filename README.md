@@ -193,9 +193,11 @@ arbitrary CSS or JavaScript.
 
 The production image binds Gunicorn to container port 9830 regardless of `ONBOARD_PORT`; change the host side of the Docker `-p` mapping to publish a different host port.
 
-The Books tab shows PDFs in a title-sorted cover grid. Selecting a cover or title
-opens the PDF in a new tab. Hover over a cover or title with a mouse to preview
-its description and metadata. Select **Details** to read the full metadata.
+The Books tab shows covers, titles, and publication years. Selecting a cover or
+title opens the PDF in a new tab. Hover over the cover or title to see the book's
+description and metadata. Select a shared author, folder, or topic in the preview
+to show just those matching books. Remove the active filter to return to the full
+library.
 If using Docker, mount only the dedicated library directory, read-only, and set
 `ONBOARD_BOOKS_ROOT` to its container path. Onboard does not authorize users:
 restrict `/books` and `/books/` (including all subpaths) to trusted clients at
@@ -222,8 +224,7 @@ edition, and topics, ignoring case and accents. Summaries are not searched.
 The folder filter and selected topics narrow the results together. Each topic
 count shows how many results would remain if that topic were added. **Untagged**
 is available when the catalog contains both tagged and untagged books. With
-JavaScript disabled, the full grid, PDF links, and native details still work
-in browsers that support popovers.
+JavaScript disabled, the full grid and PDF links still work.
 
 ## Development commands
 

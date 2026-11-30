@@ -49,7 +49,9 @@ def test_catalog_lists_current_pdfs_with_folder_filters(
         ('', 'All folders'),
         ('Computer_Science', 'Computer Science'),
     ]
-    assert page.select_one('.book-tile')['data-folder'] == 'Computer_Science'
+    tile = page.select_one('.book-tile')
+    assert tile['data-folder'] == 'Computer_Science'
+    assert tile.select_one('[data-book-filter="folder"]') is None
     assert b"One &amp; Two" in response.data
     assert b'/books/pdf/Computer_Science/One%20&amp;%20Two.PDF' in response.data
     assert b"notes.txt" not in response.data
@@ -66,7 +68,7 @@ def test_catalog_lists_current_pdfs_with_folder_filters(
         assert book.data == PDF
 
 
-def test_metadata_displays_cover_caption_and_native_details(
+def test_metadata_displays_cover_year_and_hover_details(
     test_app, test_client, tmp_path
 ):
     root = tmp_path / "books"
@@ -92,7 +94,8 @@ def test_metadata_displays_cover_caption_and_native_details(
             "summary": "Example <book> summary.",
             "cover": cover,
         },
-        "absent.pdf": {"title": "A book not in the library"},
+        "Other_Title.pdf": {"authors": ["jane doe"]},
+        "absent.pdf": {"title": "A book not in the library", "authors": ["Alex Lee"]},
     }
     metadata_file.write_text(json.dumps(metadata), encoding="utf-8")
 
@@ -116,19 +119,24 @@ def test_metadata_displays_cover_caption_and_native_details(
     assert link.select_one('.book-title').text == 'Verified & Complete'
     assert link.img['src'] == f'/books/cover/{cover}'
     assert link.img['loading'] == 'lazy'
-    assert tile.select_one('.book-edition').text == '2025 · 2nd edition'
-    toggle = tile.select_one('.book-details-toggle')
-    assert not toggle.has_attr('hidden')
-    panel = tile.find(id=toggle['popovertarget'])
-    assert panel['popover'] == 'auto'
-    (preview,) = page.select('.book-hover-preview')
-    assert preview['popover'] == 'manual'
-    assert preview['aria-hidden'] == 'true'
-    assert not preview.get_text(strip=True)
+    assert tile.select_one('.book-date').text == '2025'
+    assert [child['class'] for child in tile.find_all(recursive=False)] == [
+        ['book-link'],
+        ['book-date'],
+        ['book-details'],
+    ]
+    assert json.loads(tile['data-authors']) == ['jane doe', 'alex lee']
+    panel = tile.find(id=link['aria-controls'])
+    assert panel['popover'] == 'manual'
+    assert not panel.has_attr('aria-hidden')
+    assert {
+        (button['data-book-filter'], button['data-value']): button.text
+        for button in panel.select('button')
+    } == {('author', 'jane doe'): 'Jane Doe', ('folder', '.'): 'Unsorted'}
     assert panel.find(id=panel['aria-labelledby']).text == 'Verified & Complete'
     assert panel.img is None
     assert 'A Guide' in panel.text
-    assert 'Jane Doe, Alex Lee' in panel.text
+    assert 'Jane Doe, Alex Lee' in panel.select_one('.book-byline').text
     assert panel.time.text == '2025-02-01'
     assert '2nd edition' in panel.text
     assert 'Folder: Unsorted' in panel.text
@@ -162,7 +170,7 @@ def test_catalog_sorts_by_title_then_path_and_derives_topics(
                 },
                 'first.pdf': {
                     'title': 'A title',
-                    'tags': ['urban garden', ' Design ', '   '],
+                    'tags': ['urban garden', ' Design ', '   ', 'Standalone'],
                     'summary': 'Unique summary word',
                 },
                 'last.pdf': {'title': 'Z title', 'tags': 'Not a list'},
@@ -186,11 +194,17 @@ def test_catalog_sorts_by_title_then_path_and_derives_topics(
     } == {
         '': 'Untagged 2',
         'design': 'Design 2',
+        'standalone': 'Standalone 1',
         'urban garden': 'Urban Garden 2',
     }
-    assert json.loads(tiles[2]['data-topics']) == ['urban garden', 'design']
+    assert json.loads(tiles[2]['data-topics']) == ['urban garden', 'design', 'standalone']
     assert 'Unique summary word' not in tiles[2]['data-search']
-    assert 'Topics: Urban Garden, Design' in tiles[2].select_one('.book-details').text
+    popup_topics = tiles[2].select_one('.book-details .book-topic-list')
+    assert 'Topics: Urban Garden, Design, Standalone' in popup_topics.text
+    assert [button['data-value'] for button in popup_topics.select('button')] == [
+        'urban garden',
+        'design',
+    ]
 
 
 def test_empty_catalog_still_renders_as_books_page(test_app, test_client, tmp_path):
@@ -220,7 +234,8 @@ def test_invalid_metadata_does_not_hide_books(test_app, test_client, tmp_path):
     assert response.status_code == 200
     page = BeautifulSoup(response.data, 'html.parser')
     assert page.select_one('.book-title').text == 'Fallback Title'
-    assert page.select_one('.book-details-toggle').has_attr('popovertarget')
+    assert page.select_one('.book-details')['popover'] == 'manual'
+    assert page.select_one('.book-details button') is None
     assert page.select_one('.books-topics') is None
 
 
