@@ -46,11 +46,9 @@ def test_catalog_lists_current_pdfs_with_folder_filters(
     page = BeautifulSoup(response.data, 'html.parser')
     toolbar = page.select_one('.books-filters')
     assert toolbar.select_one('#books-search')['type'] == 'search'
-    trigger = toolbar.select_one('#books-filter-toggle')
-    panel = toolbar.find(id=trigger['popovertarget'])
-    assert panel['popover'] == 'auto'
-    assert panel.select_one('#books-clear').has_attr('hidden')
-    options = panel.select('#books-folder option')
+    assert toolbar.select_one('#books-clear').has_attr('hidden')
+    assert toolbar.select_one('[popover], input[type=checkbox]') is None
+    options = toolbar.select('#books-folder option')
     assert [(option['value'], option.text) for option in options] == [
         ('', 'All folders'),
         ('Computer_Science', 'Computer Science'),
@@ -194,15 +192,13 @@ def test_catalog_sorts_by_title_then_path_and_derives_topics(
         '/books/pdf/first.pdf',
         '/books/pdf/last.pdf',
     ]
-    assert {
-        checkbox['data-topic']: ' '.join(checkbox.parent.stripped_strings)
-        for checkbox in page.select('#books-filter-panel input[type=checkbox][data-topic]')
-    } == {
-        '': 'Untagged 2',
-        'design': 'Design 2',
-        'standalone': 'Standalone 1',
-        'urban garden': 'Urban Garden 2',
-    }
+    pills = page.select('.books-topics button[data-topic][aria-pressed=false]')
+    assert [(pill['data-topic'], pill.text) for pill in pills] == [
+        ('design', 'Design'),
+        ('standalone', 'Standalone'),
+        ('urban garden', 'Urban Garden'),
+        ('', 'Untagged'),
+    ]
     assert json.loads(tiles[2]['data-topics']) == ['urban garden', 'design', 'standalone']
     assert 'Unique summary word' not in tiles[2]['data-search']
     popup_topics = tiles[2].select_one('.book-details .book-topic-list')

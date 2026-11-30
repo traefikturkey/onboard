@@ -221,12 +221,12 @@ underlying PDFs are not changed.
 
 Search matches every word across title, subtitle, author, folder, year,
 edition, and topics, ignoring case and accents. Summaries are not searched.
-Open **Filters** next to search to choose a folder or topics. The folder and
-selected topics narrow the results together. Remove the visible active filter
-beside search, or use **Clear all** in the panel to restore the full library.
-Each topic count shows how many results would remain if that topic were added. **Untagged**
-is available when the catalog contains both tagged and untagged books. With
-JavaScript disabled, the full grid and PDF links still work.
+Choose a folder or click a topic pill beside search. Books must match the
+folder and every selected topic. Click a selected pill again to remove it;
+pills that would give no matches are disabled. **Untagged** is available when
+the catalog contains both tagged and untagged books. Remove an author picked
+from a hover card using its chip, or use **Clear** to restore the full
+library. With JavaScript disabled, the full grid and PDF links still work.
 
 ## Development commands
 

@@ -13,19 +13,13 @@
   const filters = catalog.querySelector('.books-filters');
   if (!filters) return;
 
-  const searchControl = filters.querySelector('.books-search-control');
   const search = filters.querySelector('#books-search');
-  const toggle = filters.querySelector('#books-filter-toggle');
-  const panel = filters.querySelector('#books-filter-panel');
-  const filterCount = filters.querySelector('#books-filter-count');
-  const folder = panel.querySelector('#books-folder');
-  const clear = panel.querySelector('#books-clear');
-  const removeFilter = filters.querySelector('#books-remove-filter');
+  const folder = filters.querySelector('#books-folder');
+  const clear = filters.querySelector('#books-clear');
+  const removeAuthor = filters.querySelector('#books-remove-author');
   const status = filters.querySelector('#books-result-count');
   const empty = catalog.querySelector('#books-no-results');
-  const nativePopover = typeof panel.showPopover === 'function';
-  const panelIsOpen = () => nativePopover ? panel.matches(':popover-open') : !panel.hidden;
-  const dismissPreview = initHoverPreview(catalog, panelIsOpen);
+  const dismissPreview = initHoverPreview(catalog);
   const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const entries = Array.from(catalog.querySelectorAll('.book-tile'), tile => {
     const topics = JSON.parse(tile.dataset.topics);
@@ -37,42 +31,14 @@
       authors: new Set(JSON.parse(tile.dataset.authors)),
     };
   });
-  const topics = Array.from(panel.querySelectorAll('[data-topic]'), input => ({
-    input,
-    key: input.dataset.topic,
-    label: input.parentElement.querySelector('.books-topic-label').textContent,
-    count: input.parentElement.querySelector('.books-topic-count'),
-  }));
+  const topics = new Map(Array.from(filters.querySelectorAll('[data-topic]'), button => [button.dataset.topic, button]));
   const selected = new Set();
   let author;
-  let primaryFilter;
-
-  function setFallbackPanel(open) {
-    panel.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-    if (open) dismissPreview();
-  }
-
-  if (nativePopover) {
-    panel.addEventListener('beforetoggle', event => {
-      if (event.newState !== 'open') return;
-      dismissPreview();
-      if (!CSS.supports('top: anchor(bottom)')) {
-        const { bottom, left } = searchControl.getBoundingClientRect();
-        panel.style.top = `${bottom + 5}px`;
-        panel.style.left = `${left}px`;
-      }
-    });
-  } else {
-    panel.removeAttribute('popover');
-    setFallbackPanel(false);
-    toggle.addEventListener('click', () => setFallbackPanel(panel.hidden));
-  }
 
   function update() {
     const terms = normalize(search.value).trim().split(/\s+/).filter(Boolean);
     const selectedTopics = [...selected];
-    const counts = new Map();
+    const available = new Set();
     let total = 0;
     for (const entry of entries) {
       const matches = (!folder.value || entry.folder === folder.value) &&
@@ -82,37 +48,24 @@
       entry.tile.hidden = !matches;
       if (!matches) continue;
       total += 1;
-      // Adding a chip keeps only the current matches that also have its topic.
-      for (const topic of entry.topics) counts.set(topic, (counts.get(topic) || 0) + 1);
+      for (const topic of entry.topics) available.add(topic);
     }
 
-    for (const topic of topics) {
-      const count = counts.get(topic.key) || 0;
-      topic.input.checked = selected.has(topic.key);
-      topic.input.disabled = !topic.input.checked && count === 0;
-      topic.count.textContent = count;
+    for (const [key, button] of topics) {
+      const pressed = selected.has(key);
+      button.setAttribute('aria-pressed', String(pressed));
+      button.disabled = !pressed && !available.has(key);
     }
     status.textContent = `${total} ${total === 1 ? 'book' : 'books'}`;
     empty.hidden = total !== 0;
-
-    const firstTopic = topics.find(topic => selected.has(topic.key));
-    primaryFilter = author ? { kind: 'author', label: `Author: ${author.label}` } :
-      folder.value ? { kind: 'folder', label: `Folder: ${folder.selectedOptions[0].textContent}` } :
-      firstTopic ? { kind: 'topic', key: firstTopic.key, label: `Topic: ${firstTopic.label}` } :
-      undefined;
-
-    // Keep one removable filter on the row; the panel shows the full selection.
-    const activeCount = Number(Boolean(author)) + Number(Boolean(folder.value)) + selected.size;
-    filterCount.hidden = !activeCount;
-    filterCount.textContent = activeCount;
-    toggle.setAttribute('aria-label', activeCount ? `Filters, ${activeCount} active` : 'Filters');
-    clear.hidden = !activeCount && !terms.length;
-    removeFilter.hidden = !primaryFilter;
-    if (primaryFilter) {
-      const { label } = primaryFilter;
-      removeFilter.firstElementChild.textContent = label;
-      removeFilter.title = label;
-      removeFilter.setAttribute('aria-label', `Remove filter: ${label}`);
+    folder.classList.toggle('is-filtered', Boolean(folder.value));
+    clear.hidden = !author && !folder.value && !selected.size && !terms.length;
+    removeAuthor.hidden = !author;
+    if (author) {
+      const label = `Author: ${author.label}`;
+      removeAuthor.firstElementChild.textContent = label;
+      removeAuthor.title = label;
+      removeAuthor.setAttribute('aria-label', `Remove filter: ${label}`);
     }
   }
 
@@ -123,51 +76,47 @@
     author = undefined;
   }
 
-  function clearFilters() {
-    if (nativePopover) panel.hidePopover();
-    else setFallbackPanel(false);
-    resetFilters();
-    update();
-    search.focus();
-  }
-
-  search.addEventListener('input', () => {
+  function applyFilters() {
     dismissPreview();
     update();
-  });
-  folder.addEventListener('change', update);
-  for (const { input, key } of topics) {
-    input.addEventListener('change', () => {
-      if (input.checked) selected.add(key);
-      else selected.delete(key);
-      update();
+  }
+
+  search.addEventListener('input', applyFilters);
+  folder.addEventListener('change', applyFilters);
+  for (const [key, button] of topics) {
+    button.addEventListener('click', () => {
+      if (selected.has(key)) selected.delete(key);
+      else selected.add(key);
+      applyFilters();
+      if (button.disabled) search.focus();
     });
   }
-  clear.addEventListener('click', clearFilters);
-  removeFilter.addEventListener('click', () => {
-    if (primaryFilter.kind === 'author') author = undefined;
-    if (primaryFilter.kind === 'folder') folder.value = '';
-    if (primaryFilter.kind === 'topic') selected.delete(primaryFilter.key);
-    update();
-    if (removeFilter.hidden) search.focus();
+  clear.addEventListener('click', () => {
+    resetFilters();
+    applyFilters();
+    search.focus();
+  });
+  removeAuthor.addEventListener('click', () => {
+    author = undefined;
+    applyFilters();
+    search.focus();
   });
   catalog.addEventListener('click', event => {
     const button = event.target.closest('[data-book-filter]');
     if (!button) return;
-    dismissPreview();
     resetFilters();
     const { bookFilter: kind, value } = button.dataset;
     if (kind === 'author') author = { value, label: button.textContent.trim() };
     if (kind === 'folder') folder.value = value;
     if (kind === 'topic') selected.add(value);
-    update();
-    removeFilter.focus();
+    applyFilters();
+    (kind === 'author' ? removeAuthor : kind === 'folder' ? folder : topics.get(value) || search).focus();
   });
 
   update();
   filters.hidden = false;
 
-  function initHoverPreview(root, panelIsOpen) {
+  function initHoverPreview(root) {
     if (!HTMLElement.prototype.showPopover) return () => {};
     const desktop = matchMedia('(hover: hover) and (pointer: fine)');
     const margin = 8;
@@ -198,7 +147,7 @@
     }
 
     function show(link, preview) {
-      if (panelIsOpen() || active === preview || link.closest('[hidden]')) return;
+      if (active === preview || link.closest('[hidden]')) return;
       hide();
       const anchor = link.getBoundingClientRect();
       const { clientWidth, clientHeight } = document.documentElement;
