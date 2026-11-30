@@ -5,43 +5,59 @@
     {{ label }}
   {%- endif %}
 {%- endmacro %}
+{% macro topic_option(key, label, count) -%}
+  <label class="books-topic-option">
+    <input type="checkbox" data-topic="{{ key }}">
+    <span class="books-topic-label">{{ label }}</span>
+    <span class="books-topic-count" aria-hidden="true">{{ count }}</span>
+  </label>
+{%- endmacro %}
 <section class="books-catalog" aria-labelledby="books-heading">
-  <h1 id="books-heading">Books</h1>
+  <h1 id="books-heading" class="books-visually-hidden">Books</h1>
   {% if not books_entries %}
     <p>No PDF books found.</p>
   {% else %}
     <div class="books-filters" hidden>
-      <div class="books-filter-row">
-        <label>Search <input type="search" id="books-search" autocomplete="off"></label>
-        <label>Folder
-          <select id="books-folder">
-            <option value="">All folders</option>
-            {% for path, label in book_folders %}
-              <option value="{{ path }}">{{ label }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <button type="button" id="books-clear" disabled>Clear filters</button>
-      </div>
-      {% if book_topics %}
-        <details class="books-topics">
-          <summary>Topics<span id="books-topics-selected"></span></summary>
-          <div class="books-topic-chips">
-            {% for key, label in book_topics | dictsort %}
-              <button type="button" data-topic="{{ key }}" aria-pressed="false">{{ label }} <span class="books-topic-count">{{ book_topic_counts[key] }}</span></button>
-            {% endfor %}
-            {% if books_untagged_count %}
-              <button type="button" data-topic="" aria-pressed="false">Untagged <span class="books-topic-count">{{ books_untagged_count }}</span></button>
-            {% endif %}
+      <div class="books-search-control">
+        <label for="books-search" class="books-visually-hidden">Search books</label>
+        <svg class="books-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15 15 5 5"/></svg>
+        <input type="search" id="books-search" placeholder="Search books…" autocomplete="off">
+        <button type="button" id="books-filter-toggle" popovertarget="books-filter-panel">
+          Filters <span id="books-filter-count" hidden></span>
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg>
+        </button>
+        <div class="books-filter-panel" id="books-filter-panel" popover="auto" role="group" aria-label="Book filters">
+          <div class="books-filter-panel-row">
+            <label for="books-folder">Folder</label>
+            <select id="books-folder">
+              <option value="">All folders</option>
+              {% for path, label in book_folders %}
+                <option value="{{ path }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+            <button type="button" id="books-clear" hidden>Clear all</button>
           </div>
-        </details>
-      {% endif %}
-      <div class="books-active-filter" hidden>
-        <button type="button" id="books-remove-filter"><span></span> <span aria-hidden="true">×</span></button>
+          {% if book_topics %}
+            <fieldset class="books-topics">
+              <legend>Topics</legend>
+              <div class="books-topic-options">
+                {% for key, label in book_topics | dictsort %}
+                  {{ topic_option(key, label, book_topic_counts[key]) }}
+                {% endfor %}
+                {% if books_untagged_count %}
+                  {{ topic_option('', 'Untagged', books_untagged_count) }}
+                {% endif %}
+              </div>
+            </fieldset>
+          {% endif %}
+        </div>
       </div>
-      <p id="books-result-count" role="status"></p>
-      <p id="books-no-results" hidden>No books match. Try changing or clearing the filters.</p>
+      <button type="button" class="books-active-filter" id="books-remove-filter" hidden>
+        <span class="books-filter-label"></span><span aria-hidden="true">×</span>
+      </button>
+      <span id="books-result-count" class="books-visually-hidden" role="status"></span>
     </div>
+    <p id="books-no-results" hidden>No books match. Try changing your search or clearing filters.</p>
     <ul class="books-grid" role="list">
       {% for book in books_entries %}
         {% set detail_id = 'book-details-' ~ loop.index %}

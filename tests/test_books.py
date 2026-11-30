@@ -44,7 +44,13 @@ def test_catalog_lists_current_pdfs_with_folder_filters(
     assert response.headers["Cache-Control"] == "private, no-store"
     assert b'hx-history="false"' in response.data
     page = BeautifulSoup(response.data, 'html.parser')
-    options = page.select('#books-folder option')
+    toolbar = page.select_one('.books-filters')
+    assert toolbar.select_one('#books-search')['type'] == 'search'
+    trigger = toolbar.select_one('#books-filter-toggle')
+    panel = toolbar.find(id=trigger['popovertarget'])
+    assert panel['popover'] == 'auto'
+    assert panel.select_one('#books-clear').has_attr('hidden')
+    options = panel.select('#books-folder option')
     assert [(option['value'], option.text) for option in options] == [
         ('', 'All folders'),
         ('Computer_Science', 'Computer Science'),
@@ -189,8 +195,8 @@ def test_catalog_sorts_by_title_then_path_and_derives_topics(
         '/books/pdf/last.pdf',
     ]
     assert {
-        chip['data-topic']: ' '.join(chip.stripped_strings)
-        for chip in page.select('button[data-topic]')
+        checkbox['data-topic']: ' '.join(checkbox.parent.stripped_strings)
+        for checkbox in page.select('#books-filter-panel input[type=checkbox][data-topic]')
     } == {
         '': 'Untagged 2',
         'design': 'Design 2',

@@ -221,8 +221,10 @@ underlying PDFs are not changed.
 
 Search matches every word across title, subtitle, author, folder, year,
 edition, and topics, ignoring case and accents. Summaries are not searched.
-The folder filter and selected topics narrow the results together. Each topic
-count shows how many results would remain if that topic were added. **Untagged**
+Open **Filters** next to search to choose a folder or topics. The folder and
+selected topics narrow the results together. Remove the visible active filter
+beside search, or use **Clear all** in the panel to restore the full library.
+Each topic count shows how many results would remain if that topic were added. **Untagged**
 is available when the catalog contains both tagged and untagged books. With
 JavaScript disabled, the full grid and PDF links still work.
 

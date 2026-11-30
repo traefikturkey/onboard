@@ -13,15 +13,19 @@
   const filters = catalog.querySelector('.books-filters');
   if (!filters) return;
 
-  const dismissPreview = initHoverPreview(catalog);
+  const searchControl = filters.querySelector('.books-search-control');
   const search = filters.querySelector('#books-search');
-  const folder = filters.querySelector('#books-folder');
-  const clear = filters.querySelector('#books-clear');
+  const toggle = filters.querySelector('#books-filter-toggle');
+  const panel = filters.querySelector('#books-filter-panel');
+  const filterCount = filters.querySelector('#books-filter-count');
+  const folder = panel.querySelector('#books-folder');
+  const clear = panel.querySelector('#books-clear');
   const removeFilter = filters.querySelector('#books-remove-filter');
-  const filterLabels = { author: 'Author', folder: 'Folder', topic: 'Topic' };
   const status = filters.querySelector('#books-result-count');
-  const empty = filters.querySelector('#books-no-results');
-  const selectedLabel = filters.querySelector('#books-topics-selected');
+  const empty = catalog.querySelector('#books-no-results');
+  const nativePopover = typeof panel.showPopover === 'function';
+  const panelIsOpen = () => nativePopover ? panel.matches(':popover-open') : !panel.hidden;
+  const dismissPreview = initHoverPreview(catalog, panelIsOpen);
   const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const entries = Array.from(catalog.querySelectorAll('.book-tile'), tile => {
     const topics = JSON.parse(tile.dataset.topics);
@@ -33,9 +37,37 @@
       authors: new Set(JSON.parse(tile.dataset.authors)),
     };
   });
-  const chips = Array.from(filters.querySelectorAll('[data-topic]'));
+  const topics = Array.from(panel.querySelectorAll('[data-topic]'), input => ({
+    input,
+    key: input.dataset.topic,
+    label: input.parentElement.querySelector('.books-topic-label').textContent,
+    count: input.parentElement.querySelector('.books-topic-count'),
+  }));
   const selected = new Set();
-  let related;
+  let author;
+  let primaryFilter;
+
+  function setFallbackPanel(open) {
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) dismissPreview();
+  }
+
+  if (nativePopover) {
+    panel.addEventListener('beforetoggle', event => {
+      if (event.newState !== 'open') return;
+      dismissPreview();
+      if (!CSS.supports('top: anchor(bottom)')) {
+        const { bottom, left } = searchControl.getBoundingClientRect();
+        panel.style.top = `${bottom + 5}px`;
+        panel.style.left = `${left}px`;
+      }
+    });
+  } else {
+    panel.removeAttribute('popover');
+    setFallbackPanel(false);
+    toggle.addEventListener('click', () => setFallbackPanel(panel.hidden));
+  }
 
   function update() {
     const terms = normalize(search.value).trim().split(/\s+/).filter(Boolean);
@@ -44,7 +76,7 @@
     let total = 0;
     for (const entry of entries) {
       const matches = (!folder.value || entry.folder === folder.value) &&
-        (related?.kind !== 'author' || entry.authors.has(related.value)) &&
+        (!author || entry.authors.has(author.value)) &&
         terms.every(term => entry.search.includes(term)) &&
         selectedTopics.every(topic => entry.topics.has(topic));
       entry.tile.hidden = !matches;
@@ -54,25 +86,33 @@
       for (const topic of entry.topics) counts.set(topic, (counts.get(topic) || 0) + 1);
     }
 
-    for (const chip of chips) {
-      const topic = chip.dataset.topic;
-      const count = counts.get(topic) || 0;
-      const pressed = selected.has(topic);
-      chip.setAttribute('aria-pressed', String(pressed));
-      chip.disabled = !pressed && count === 0;
-      chip.querySelector('.books-topic-count').textContent = count;
-    }
-    if (selectedLabel) {
-      selectedLabel.textContent = selected.size ? ` (${selected.size} selected)` : '';
+    for (const topic of topics) {
+      const count = counts.get(topic.key) || 0;
+      topic.input.checked = selected.has(topic.key);
+      topic.input.disabled = !topic.input.checked && count === 0;
+      topic.count.textContent = count;
     }
     status.textContent = `${total} ${total === 1 ? 'book' : 'books'}`;
     empty.hidden = total !== 0;
-    clear.disabled = !related && !search.value && !folder.value && !selected.size;
-    removeFilter.parentElement.hidden = !related;
-    if (related) {
-      const label = `${filterLabels[related.kind]}: ${related.label}`;
+
+    const firstTopic = topics.find(topic => selected.has(topic.key));
+    primaryFilter = author ? { kind: 'author', label: `Author: ${author.label}` } :
+      folder.value ? { kind: 'folder', label: `Folder: ${folder.selectedOptions[0].textContent}` } :
+      firstTopic ? { kind: 'topic', key: firstTopic.key, label: `Topic: ${firstTopic.label}` } :
+      undefined;
+
+    // Keep one removable filter on the row; the panel shows the full selection.
+    const activeCount = Number(Boolean(author)) + Number(Boolean(folder.value)) + selected.size;
+    filterCount.hidden = !activeCount;
+    filterCount.textContent = activeCount;
+    toggle.setAttribute('aria-label', activeCount ? `Filters, ${activeCount} active` : 'Filters');
+    clear.hidden = !activeCount && !terms.length;
+    removeFilter.hidden = !primaryFilter;
+    if (primaryFilter) {
+      const { label } = primaryFilter;
       removeFilter.firstElementChild.textContent = label;
-      removeFilter.setAttribute('aria-label', `Clear filter: ${label}`);
+      removeFilter.title = label;
+      removeFilter.setAttribute('aria-label', `Remove filter: ${label}`);
     }
   }
 
@@ -80,11 +120,12 @@
     search.value = '';
     folder.value = '';
     selected.clear();
-    related = undefined;
+    author = undefined;
   }
 
   function clearFilters() {
-    dismissPreview();
+    if (nativePopover) panel.hidePopover();
+    else setFallbackPanel(false);
     resetFilters();
     update();
     search.focus();
@@ -94,29 +135,29 @@
     dismissPreview();
     update();
   });
-  folder.addEventListener('change', () => {
-    dismissPreview();
-    if (related?.kind === 'folder') related = undefined;
-    update();
-  });
-  for (const chip of chips) {
-    chip.addEventListener('click', () => {
-      dismissPreview();
-      const topic = chip.dataset.topic;
-      if (!selected.delete(topic)) selected.add(topic);
-      else if (related?.kind === 'topic' && related.value === topic) related = undefined;
+  folder.addEventListener('change', update);
+  for (const { input, key } of topics) {
+    input.addEventListener('change', () => {
+      if (input.checked) selected.add(key);
+      else selected.delete(key);
       update();
     });
   }
   clear.addEventListener('click', clearFilters);
-  removeFilter.addEventListener('click', clearFilters);
+  removeFilter.addEventListener('click', () => {
+    if (primaryFilter.kind === 'author') author = undefined;
+    if (primaryFilter.kind === 'folder') folder.value = '';
+    if (primaryFilter.kind === 'topic') selected.delete(primaryFilter.key);
+    update();
+    if (removeFilter.hidden) search.focus();
+  });
   catalog.addEventListener('click', event => {
     const button = event.target.closest('[data-book-filter]');
     if (!button) return;
     dismissPreview();
     resetFilters();
     const { bookFilter: kind, value } = button.dataset;
-    related = { kind, value, label: button.textContent.trim() };
+    if (kind === 'author') author = { value, label: button.textContent.trim() };
     if (kind === 'folder') folder.value = value;
     if (kind === 'topic') selected.add(value);
     update();
@@ -126,7 +167,7 @@
   update();
   filters.hidden = false;
 
-  function initHoverPreview(root) {
+  function initHoverPreview(root, panelIsOpen) {
     if (!HTMLElement.prototype.showPopover) return () => {};
     const desktop = matchMedia('(hover: hover) and (pointer: fine)');
     const margin = 8;
@@ -157,7 +198,7 @@
     }
 
     function show(link, preview) {
-      if (active === preview || link.closest('[hidden]')) return;
+      if (panelIsOpen() || active === preview || link.closest('[hidden]')) return;
       hide();
       const anchor = link.getBoundingClientRect();
       const { clientWidth, clientHeight } = document.documentElement;
